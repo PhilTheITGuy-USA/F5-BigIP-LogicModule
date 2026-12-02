@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+
+# Customer names and addresses, kept out of the repo
+CLAUDE.local.md
+
+# Plan execution scratch
+.superpowers/
