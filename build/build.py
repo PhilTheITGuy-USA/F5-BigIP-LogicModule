@@ -91,11 +91,13 @@ def export(defn: dict, ad: str, collect: str) -> dict:
         "fileFormat": "arbitrary",
         "activeDiscovery": {
             # A deselected file's instance goes at the next successful discovery (user,
-            # 2026-12-02); a failed discovery exits non-zero and deletes nothing.
+            # 2026-12-02); a failed discovery exits non-zero and deletes nothing. Delete
+            # Immediately is a sub-option of Automatically Delete Instances, and the import reads
+            # autoDeleteInstances inverted: false is what ticks that box [skill, portal 2026-11-01].
             "deleteInactiveInstances": True,
             "groupMethod": "none",
             "discoveryMethod": "ad_script",
-            "autoDeleteInstances": True,
+            "autoDeleteInstances": False,
             "disableDiscoveredInstances": False,
             "filters": [],
             "params": {"type": "groovy", "content": ad},

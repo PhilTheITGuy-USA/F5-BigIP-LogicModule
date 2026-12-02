@@ -5,9 +5,9 @@ disproves) something; nowhere else claims verification.
 
 | What | Local checks | Lab portal import | Live BIG-IP tenant |
 |---|---|---|---|
-| Export imports as a ConfigSource | lint: 0 errors (2 expected WARNs) | pending | -- |
+| Export imports as a ConfigSource | lint: 0 errors (3 expected WARNs) | pending | -- |
 | Import keeps every field (export again, diff against `dist/`) | -- | pending | -- |
-| `deleteInactiveInstances: true` / `autoDeleteInstances: true` mean Delete Immediately | -- | pending (check the AD settings in the UI) | -- |
+| `deleteInactiveInstances: true` + `autoDeleteInstances: false` land as Automatically Delete Instances ON, Delete Immediately | lint 2026-12-02 (errors on `true`) | pending (check the AD settings in the UI) | -- |
 | Discovery: selection, partitions, guard files, failures | harness 2026-12-02 | -- | pending |
 | Collection byte for byte, failures exit 2 | harness 2026-12-02 | -- | pending |
 | SSH over real JSch (mwiede 0.2.20, jcraft 0.1.55) to current OpenSSH | live.sh 2026-12-02, both pass | -- | -- |

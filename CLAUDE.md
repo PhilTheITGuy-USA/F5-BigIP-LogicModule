@@ -44,8 +44,11 @@ sh tests/live.sh                                               # about a minute;
 python ../logicmonitor-modules-skill/skill/scripts/lm_lint_module.py --allow-delete-inactive F5_BigIP_Configurations dist
 ```
 
-Lint must show 0 errors and exactly two WARNs: ConfigSource shared-checks-only, and the
-deliberate `deleteInactiveInstances` (allowed by the flag).
+Lint must show 0 errors and exactly three WARNs: ConfigSource shared-checks-only, the deliberate
+`deleteInactiveInstances` (allowed by the flag), and the generic `autoDeleteInstances is false`
+note (its "after 30 days" does not apply: with `deleteInactiveInstances: true` it is immediate).
+`autoDeleteInstances` must stay `false`: the import reads it inverted, and Delete Immediately is a
+sub-option of the box it ticks; the lint errors on `true` with the flag.
 
 ## Rules that bite
 
