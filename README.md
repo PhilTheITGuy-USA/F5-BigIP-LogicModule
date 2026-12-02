@@ -1,4 +1,4 @@
-# F5 BIG-IP Configurations -- LogicMonitor ConfigSource
+# F5 BigIP Configurations -- LogicMonitor ConfigSource
 
 `F5_BigIP_Configurations` collects F5 BIG-IP configuration files over SSH, keeps their history
 in LogicMonitor, and raises an alert on every change. Built for BIG-IP tenants (TMOS 17.5.x)

@@ -1,6 +1,6 @@
 {
   "name": "F5_BigIP_Configurations",
-  "displayedAs": "F5 BIG-IP Configurations",
+  "displayedAs": "F5 BigIP Configurations",
   "group": "F5",
   "description": "Collects F5 BIG-IP tmsh configuration files from /config over SSH (bigip_base.conf and bigip.conf by default, any of 12 selectable, plus each partition's copies) and alerts on every change.",
   "appliesTo": "hasCategory(\"F5\") && ssh.user && ssh.pass",
