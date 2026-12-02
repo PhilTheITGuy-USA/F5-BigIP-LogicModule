@@ -62,3 +62,121 @@ def f5PathFor = { String wildvalue ->
     }
     null
 }
+
+// A value quoted for the remote POSIX shell.
+def f5Quote = { String value -> "'" + value.replace("'", "'\\''") + "'" }
+
+// The private key file on the Collector, following LogicMonitor's convention: ssh.cert is a
+// path; without it and without ssh.pass, ~/.ssh/id_rsa if the Collector has one.
+def f5KeyFile = { ->
+    def path = f5Prop('ssh.cert')
+    def explicit = path != null
+    if (!explicit) {
+        if (f5Prop('ssh.pass') != null) { return null }
+        path = '~/.ssh/id_rsa'
+    }
+    if (path.startsWith('~')) { path = System.getProperty('user.home') + path.substring(1) }
+    def file = new File(path)
+    if (file.isFile()) { return file.path }
+    if (explicit) { throw new IllegalStateException('ssh.cert names ' + path + ', which is not a file on this Collector') }
+    null
+}
+
+F5_CONNECT_TIMEOUT_MS = 15000
+F5_EXEC_TIMEOUT_MS = 60000
+
+// Run one command over SSH: [exit: int, bytes: stdout as byte[], err: String]. Throws on a
+// connection, authentication or timeout failure, naming it. JSch is loaded by name, not
+// imported, so the scripts compile and run in the test harness without it; a Collector always
+// has it. f5TestExec is the test harness's seam; on a Collector that binding never exists.
+def f5Exec = { String command ->
+    if (binding.hasVariable('f5TestExec')) {
+        def r = binding.getVariable('f5TestExec').call(command)
+        return [exit: r.exit, bytes: r.bytes ?: (r.out ?: '').toString().getBytes('UTF-8'), err: (r.err ?: '').toString()]
+    }
+    def host = f5Prop('system.hostname')
+    def user = f5Prop('ssh.user')
+    if (!user) { throw new IllegalStateException('ssh.user must be set') }
+    def port = (f5Prop('ssh.port') ?: '22')
+    if (!(port ==~ /\d{1,5}/)) { throw new IllegalStateException('ssh.port is not a port number: ' + port) }
+    def loader = Thread.currentThread().contextClassLoader ?: this.class.classLoader
+    def jsch = Class.forName('com.jcraft.jsch.JSch', true, loader).getDeclaredConstructor().newInstance()
+    def key = f5KeyFile()
+    if (key) {
+        def passphrase = f5Prop('ssh.cert.pass')
+        passphrase ? jsch.addIdentity(key, passphrase) : jsch.addIdentity(key)
+    }
+    def session = jsch.getSession(user, host, port.toInteger())
+    def password = hostProps.get('ssh.pass')
+    if (password != null && !password.toString().isEmpty()) { session.setPassword(password.toString()) }
+    def config = new Properties()
+    // Unattended: there is nobody to confirm a host key, as in LogicMonitor's own SSH modules.
+    config.put('StrictHostKeyChecking', 'no')
+    config.put('PreferredAuthentications', 'publickey,keyboard-interactive,password')
+    session.setConfig(config)
+    session.setTimeout(F5_EXEC_TIMEOUT_MS)
+    session.connect(F5_CONNECT_TIMEOUT_MS)
+    def channel = null
+    try {
+        channel = session.openChannel('exec')
+        channel.setCommand(command)
+        channel.setInputStream(null)
+        def err = new ByteArrayOutputStream()
+        channel.setErrStream(err)
+        def input = channel.getInputStream()
+        channel.connect(F5_CONNECT_TIMEOUT_MS)
+        def out = new ByteArrayOutputStream()
+        def buffer = new byte[65536]
+        def deadline = System.currentTimeMillis() + F5_EXEC_TIMEOUT_MS
+        while (true) {
+            while (input.available() > 0) {
+                def n = input.read(buffer, 0, buffer.length)
+                if (n < 0) { break }
+                out.write(buffer, 0, n)
+            }
+            if (channel.isClosed() && input.available() <= 0) { break }
+            if (System.currentTimeMillis() > deadline) {
+                throw new IllegalStateException('remote command did not finish within ' + (F5_EXEC_TIMEOUT_MS / 1000) + ' s')
+            }
+            Thread.sleep(50)
+        }
+        return [exit: channel.getExitStatus(), bytes: out.toByteArray(), err: err.toString('UTF-8')]
+    } finally {
+        if (channel != null) { channel.disconnect() }
+        session.disconnect()
+    }
+}
+
+// What a shell that is not bash (tmsh) gets told.
+F5_SHELL_HINT = "set this user's Terminal Access to Advanced Shell (bash): under tmsh the commands do not run"
+
+// The discovery command: which of the selected files exist, top level and in each partition, and
+// whether the two files every BIG-IP has are there. Read only. @@END proves it ran to the end.
+def f5DiscoveryCommand = { List<String> files ->
+    def q = { List<String> names -> names.collect { f5Quote(it) }.join(' ') }
+    def partitioned = files.findAll { F5_PARTITIONED.contains(it) }
+    def lines = ['cd ' + F5_CONFIG_DIR + ' || exit 3',
+                 'for n in ' + q(F5_DEFAULT_FILES) + '; do [ -f "$n" ] && echo "@@PRESENT $n"; done']
+    if (files) { lines << 'for n in ' + q(files) + '; do [ -f "$n" ] && echo "@@FILE $n"; done' }
+    if (partitioned) {
+        lines << 'for n in ' + q(partitioned) + '; do for f in partitions/*/"$n"; do [ -f "$f" ] && echo "@@FILE $f"; done; done'
+    }
+    lines << 'echo "@@END"'
+    lines.join('\n')
+}
+
+// The discovery command's answer: [present: the always-there files found, files: relative
+// paths found, sorted]. Throws when the command did not run to its end.
+def f5ParseDiscovery = { String output ->
+    def text = (output ?: '').replace('\r\n', '\n')
+    if (!text.readLines().contains('@@END')) {
+        def said = text.trim().take(200)
+        throw new IllegalStateException('the discovery commands did not run: ' + F5_SHELL_HINT + (said ? '. The shell said: ' + said : ''))
+    }
+    def present = [], files = []
+    text.readLines().each { line ->
+        if (line.startsWith('@@PRESENT ')) { present << line.substring(10) }
+        else if (line.startsWith('@@FILE ')) { files << line.substring(7) }
+    }
+    [present: present, files: files.unique().sort()]
+}

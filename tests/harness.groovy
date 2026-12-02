@@ -48,4 +48,65 @@ note('every partition wildvalue round-trips',
     note("wildvalue ${w == null ? 'null' : "'" + w + "'"} is refused", path(w) == null, "${path(w)}")
 }
 
+// --- Active Discovery -------------------------------------------------------------------------
+// The real remote command on the local shell, against tests/fixtures/config mounted at /config.
+def shell = { String command ->
+    def proc = new ProcessBuilder('sh', '-c', command).start()
+    def out = new ByteArrayOutputStream(), err = new ByteArrayOutputStream()
+    proc.consumeProcessOutput(out, err)
+    def exit = proc.waitFor()
+    [exit: exit, bytes: out.toByteArray(), err: err.toString('UTF-8')]
+}
+def canned = { int exit, String out, String err = '' -> { String command -> [exit: exit, out: out, err: err] } }
+def failing = { String command -> throw new IllegalStateException('Auth fail for methods publickey,password') }
+def AD = 'F5_BigIP_Configurations.ad.groovy'
+def creds = ['system.hostname': 'bigip-a', 'ssh.user': 'admin', 'ssh.pass': 'standin']
+def ad = { Map extra = [:], Closure exec = shell -> t.run(AD, creds + extra, exec) }
+def lines = { r -> r.out.collect { it.split('##', -1) } }
+def wvs = { r -> lines(r).collect { it[0] }.sort() }
+
+def r = ad()
+note('ad: default selection finds both files and the partition copies, exit 0',
+    r.exit == 0 && wvs(r) == ['bigip.conf', 'bigip_base.conf', 'partitions.Tenant_A.bigip.conf', 'partitions.Tenant_B.bigip_base.conf'],
+    "exit ${r.exit}\n${r.text}\n${r.err}")
+note('ad: each line is wildvalue##path##description',
+    lines(r).every { it.size() == 3 && it[1] && it[2] } &&
+    lines(r).find { it[0] == 'partitions.Tenant_A.bigip.conf' }?.with { it[1] == 'partitions/Tenant_A/bigip.conf' && it[2].endsWith('(partition Tenant_A)') },
+    r.text)
+note('ad: a partition name outside [A-Za-z0-9._-] is skipped and named on stderr',
+    !r.text.contains('bad name') && r.err.contains('partitions/bad name/bigip.conf'), r.err)
+
+r = ad(['f5.configsource.files': 'all'])
+note('ad: all adds bigip_user.conf and BigDB.dat; startup (absent) is not listed',
+    r.exit == 0 && wvs(r) == ['BigDB.dat', 'bigip.conf', 'bigip_base.conf', 'bigip_user.conf',
+                               'partitions.Tenant_A.bigip.conf', 'partitions.Tenant_B.bigip_base.conf'], "${wvs(r)}\n${r.err}")
+
+r = ad(['f5.configsource.files': 'bigip_user.conf'])
+note('ad: bigip_user.conf alone lists only it, no partition copies', r.exit == 0 && wvs(r) == ['bigip_user.conf'], "${wvs(r)}\n${r.err}")
+
+r = ad(['f5.configsource.files': 'bigip.conf,nope'])
+note('ad: an unknown name is named on stderr and the rest still discovered',
+    r.exit == 0 && wvs(r) == ['bigip.conf', 'partitions.Tenant_A.bigip.conf'] && r.err.contains('nope'), "${wvs(r)}\n${r.err}")
+
+r = ad(['f5.configsource.files': 'nope'])
+note('ad: only unknown names -> exit 2, nothing printed', r.exit == 2 && r.text.isEmpty() && r.err.contains('nope'), "exit ${r.exit}\n${r.text}\n${r.err}")
+
+r = ad([:], canned(0, '@@PRESENT bigip_base.conf\n@@FILE bigip_base.conf\n@@END\n'))
+note('ad: bigip.conf missing at the top level -> exit 2 naming it, nothing printed',
+    r.exit == 2 && r.text.isEmpty() && r.err.contains('/config/bigip.conf'), "exit ${r.exit}\n${r.text}\n${r.err}")
+r = ad(['f5.configsource.files': 'bigip_user.conf'], canned(0, '@@PRESENT bigip.conf\n@@FILE bigip_user.conf\n@@END\n'))
+note('ad: bigip_base.conf missing -> exit 2 even when it is not selected',
+    r.exit == 2 && r.text.isEmpty() && r.err.contains('/config/bigip_base.conf'), "exit ${r.exit}\n${r.text}\n${r.err}")
+
+r = ad([:], canned(3, ''))
+note('ad: no /config -> exit 2, not a BIG-IP tenant', r.exit == 2 && r.text.isEmpty() && r.err.contains('not a BIG-IP'), "exit ${r.exit}\n${r.err}")
+
+r = ad([:], canned(0, 'Syntax Error: "cd" unknown property\n'))
+note('ad: a tmsh login shell -> exit 2 naming Advanced Shell, nothing printed',
+    r.exit == 2 && r.text.isEmpty() && r.err.contains('Advanced Shell'), "exit ${r.exit}\n${r.text}\n${r.err}")
+
+r = ad([:], failing)
+note('ad: an SSH failure -> exit 2 with the reason, nothing printed',
+    r.exit == 2 && r.text.isEmpty() && r.err.contains('Auth fail'), "exit ${r.exit}\n${r.text}\n${r.err}")
+
 System.exit(t.finish())

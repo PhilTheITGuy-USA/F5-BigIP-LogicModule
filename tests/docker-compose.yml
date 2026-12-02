@@ -29,6 +29,7 @@ services:
     working_dir: /work
     volumes:
       - ..:/work
+      - ./fixtures/config:/config:ro
     environment:
       F5_MODULE_ROOT: /work
     command: groovy -cp tests tests/harness.groovy

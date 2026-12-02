@@ -1,2 +1,46 @@
-// Active Discovery: one instance per selected config file found on the BIG-IP.
-return 2
+// Active Discovery: one instance per selected config file found on the BIG-IP, top level and in
+// each partition. Prints wildvalue##path##description per file. Exits 2, printing nothing, on
+// any failure -- a failed discovery deletes nothing, while a successful one deletes the instance
+// of every file it leaves out (deleteInactiveInstances), which is how a deselected file stops.
+try {
+    def selection = f5Selected(f5Prop('f5.configsource.files'))
+    if (selection.unknown) {
+        System.err.println('f5.configsource.files: not a known file, ignored: ' + selection.unknown.join(', ') +
+            '. Known: ' + F5_FILES.keySet().join(', ') + ', or all')
+    }
+    if (!selection.files) {
+        System.err.println('f5.configsource.files names no known file; nothing discovered, nothing deleted')
+        return 2
+    }
+    def r = f5Exec(f5DiscoveryCommand(selection.files))
+    def text = new String(r.bytes, 'UTF-8')
+    if (r.exit == 3 && !text.contains('@@')) {
+        System.err.println(F5_CONFIG_DIR + ' does not exist on this host: not a BIG-IP tenant')
+        return 2
+    }
+    def found = f5ParseDiscovery(text)
+    // Every BIG-IP has both; without either, the answer cannot be trusted to delete anything.
+    def missing = F5_DEFAULT_FILES.findAll { !found.present.contains(it) }
+    if (missing) {
+        System.err.println(missing.collect { F5_CONFIG_DIR + '/' + it }.join(' and ') +
+            ' not found: every BIG-IP has it, so this answer is not trusted; nothing discovered, nothing deleted')
+        return 2
+    }
+    def lines = []
+    for (relPath in found.files) {
+        def wildvalue = f5WildvalueFor(relPath)
+        if (f5PathFor(wildvalue) != relPath) {
+            System.err.println('skipped ' + relPath + ': a partition name may hold only A-Z a-z 0-9 . _ -')
+            continue
+        }
+        def parts = relPath.split('/')
+        def file = parts[-1]
+        def description = F5_FILES[file] + (parts.size() > 1 ? ' (partition ' + parts[1] + ')' : '')
+        lines << wildvalue + '##' + relPath + '##' + description
+    }
+    lines.each { println it }
+    return 0
+} catch (Exception e) {
+    System.err.println('discovery failed: ' + (e.message ?: e.class.name))
+    return 2
+}
