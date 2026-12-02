@@ -51,7 +51,8 @@ def strip_comments(text: str) -> str:
 
 def assemble(body_name: str) -> str:
     body = (SCRIPTS / body_name).read_text(encoding="utf-8")
-    return strip_comments(PREAMBLE.read_text(encoding="utf-8").rstrip() + "\n\n" + body) + "\n"
+    text = PREAMBLE.read_text(encoding="utf-8").rstrip() + "\n\n" + body
+    return strip_comments(text.replace("\r\n", "\n")) + "\n"
 
 
 def check(defn: dict, scripts: dict[str, str]) -> list[str]:
