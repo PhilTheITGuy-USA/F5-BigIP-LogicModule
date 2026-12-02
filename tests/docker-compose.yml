@@ -33,3 +33,36 @@ services:
     environment:
       F5_MODULE_ROOT: /work
     command: groovy -cp tests tests/harness.groovy
+
+  # A BIG-IP stand-in: OpenSSH, the fixture /config, an Advanced Shell user and a tmsh user.
+  # live.groovy drives it over SSH. Run through tests/live.sh.
+  bigip:
+    build: {context: ., dockerfile: sshd/Dockerfile}
+    profiles: ["live"]
+    hostname: bigip-a
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 22"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [live]
+
+  live:
+    image: groovy:4-jdk17
+    profiles: ["live"]
+    working_dir: /work
+    user: root
+    volumes:
+      - ..:/work
+      - grape:/root/.groovy/grapes
+    environment:
+      F5_MODULE_ROOT: /work
+      JSCH: ${JSCH:-com.github.mwiede:jsch:0.2.20}
+    networks: [live]
+    entrypoint: ["sh", "tests/live-run.sh"]
+
+networks:
+  live: {name: f5-live}
+
+volumes:
+  grape: {}

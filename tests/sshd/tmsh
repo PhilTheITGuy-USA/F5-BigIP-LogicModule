@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stands in for tmsh as a login shell: sshd runs `tmsh -c "<command>"`, and tmsh does not know
+# shell commands. Prints what tmsh prints for an unknown first word, and fails.
+first=$(printf '%s\n' "$2" | head -n 1 | cut -d' ' -f1)
+echo "Syntax Error: \"$first\" unknown property"
+exit 1
