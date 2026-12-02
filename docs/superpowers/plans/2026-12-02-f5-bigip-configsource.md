@@ -17,7 +17,7 @@
 - Module `name` `F5_BigIP_Configurations`; `displayedAs` `F5 BIG-IP Configurations`; `group` `F5`.
 - ConfigSource shape: `type` 6, `dataSourceType` 2, `collectionMethod` `script`, `multiInstance` true, `fileFormat` `arbitrary`, `collectionInterval` `4h`, `useWildValueAsUniqueIdentifier` true, `registryMetadata` `{}`; no `version`, no `integrationMetadata`, no `originId`.
 - AppliesTo `hasCategory("F5") && ssh.user && ssh.pass`. Credentials `ssh.user`, `ssh.pass`; `ssh.port` optional, default 22.
-- `activeDiscovery`: `deleteInactiveInstances` false, `autoDeleteInstances` true (read inverted on import: keeps instances), `discoveryInterval` `60m` (planner's call; allowed set `0m`/`15m`/`60m`/`1440m`).
+- `activeDiscovery`: `deleteInactiveInstances` **true** (user, 2026-12-02: a deselected file's instance is deleted at the next successful discovery), `autoDeleteInstances` true, `discoveryInterval` `60m` (planner's call; allowed set `0m`/`15m`/`60m`/`1440m`).
 - `configChecks`: exactly `RetrievalTest` (`fetch`, `warn`) and `DifferenceTest` (`ignore`, `warn`, `clearAfterAck` true, every ignore list empty, `ignoreBlank`/`ignoreSpaces` false) -- every change alerts.
 - File selection property `f5.configsource.files`: comma-separated names from the 12, or `all`; unset/blank = `bigip_base.conf,bigip.conf`.
 - The 12 names, in this order: `bigip_base.conf`, `bigip.conf`, `bigip_script.conf`, `bigip_user.conf`, `user_alert.conf`, `profile_base.conf`, `low_profile_base.conf`, `cipher.conf`, `daemon.conf`, `BigDB.dat`, `bigip.license`, `startup`.
@@ -31,11 +31,27 @@
 
 1. **User's shell is tmsh, not bash** -> discovery and collection exit 2 with a message naming "Advanced Shell"; no instance lost, nothing stored. (Task 3, Task 4 tests.)
 2. **Messy `f5.configsource.files`** (`" bigip.conf , ,ALL"`, duplicates, wrong case of a name) -> trimmed, `all` matched case-insensitively, duplicates dropped, file names matched exactly; unknown names reported on stderr, not fatal unless nothing valid is left. (Task 2 tests.)
-3. **A file deselected after discovery** -> its instance stays and keeps collecting (instances are never auto-removed); `technicalNotes` says to delete the instance. (Task 4 test: an unselected but valid wildvalue still collects.)
+3. **A file deselected after discovery** -> the next successful discovery no longer lists it, so its instance is deleted and never collected again; a discovery that cannot see `bigip.conf` or `bigip_base.conf` at the top level exits 2 instead, so a glitch never empties the list. (Task 3 tests.)
 4. **Config over 3 MiB** -> exit 2 naming the size and the limit, nothing printed. (Task 4 test.)
 5. **Unchanged file reads identical twice** -> output is the file's bytes exactly: no added newline, UTF-8 preserved, CRLF untouched, so no false change. (Task 4 test.)
 
 ---
+
+### Task 0: Lint opt-out for deliberate immediate deletion (skill repo)
+
+**Files (in `..\logicmonitor-modules-skill`):**
+- Modify: `skill/scripts/lm_lint_module.py` (the `deleteInactiveInstances` check)
+- Modify: `tests/test_tools.py` (a mutation case)
+- Modify: `skill/SKILL.md` or `skill/references/module-export-schema.md` (one line on the opt-out)
+
+**Interfaces:**
+- Produces: `lm_lint_module.py --allow-delete-inactive <moduleName>` (repeatable). For a module whose `name` matches, `deleteInactiveInstances: true` is reported as `WARN ... allowed by --allow-delete-inactive` instead of `ERROR`; every other module still errors.
+
+- [ ] **Step 1: Write the failing test** in `tests/test_tools.py`: the Proxmox fixture DataSource mutated to `deleteInactiveInstances: true` still exits 1; linted with `--allow-delete-inactive <its name>` exits 0 and prints the WARN; with a different name exits 1.
+- [ ] **Step 2: Run** `python tests/test_tools.py` -- Expected: the new case FAILS.
+- [ ] **Step 3: Implement** the flag.
+- [ ] **Step 4: Run** `python tests/test_tools.py` -- Expected: `ALL PASSED`. Then `python ../lab-scrub/check.py` -- exit 0.
+- [ ] **Step 5: Commit** in the skill repo (`lint: --allow-delete-inactive for a deliberate per-module opt-out`). Not pushed.
 
 ### Task 1: Repo, build and an importable module
 
@@ -50,10 +66,10 @@
 - Produces: `python build/build.py` -> `dist/F5_BigIP_Configurations.json` (full export) and `dist/scripts/F5_BigIP_Configurations.{ad,collect}.groovy` (preamble + body, `//!/lib-groovy/v4` first line). Exit 1 with a message per problem.
 - Compact definition keys: `name`, `displayedAs`, `group`, `description`, `appliesTo`, `searchKeywords`, `technicalNotes`, `collectionInterval`, `discoveryInterval`, `adScript`, `collectScript`.
 
-- [ ] **Step 1: Write the compact definition.** `technicalNotes` must cover: Advanced Shell required; `f5.configsource.files` and its default; partition files; `bigip_user.conf` holds password hashes and `bigip.license` the registration key, visible to anyone who can view configs; `bigip.conf`/`bigip_base.conf` carry F5-encrypted `$M$` secrets; every change alerts (`DifferenceTest`); a file removed from the property keeps its instance until deleted by hand; 3 MiB limit; read-only (`ls`/`cat` only).
+- [ ] **Step 1: Write the compact definition.** `technicalNotes` must cover: Advanced Shell required; `f5.configsource.files` and its default; partition files; `bigip_user.conf` holds password hashes and `bigip.license` the registration key, visible to anyone who can view configs; `bigip.conf`/`bigip_base.conf` carry F5-encrypted `$M$` secrets; every change alerts (`DifferenceTest`); a file removed from the property has its instance and history deleted at the next discovery; the 3 MiB per-file limit and what happens over it; read-only (`ls`/`cat` only).
 - [ ] **Step 2: Write `build/build.py`.** Assemble each script as preamble (comments stripped, `//!/lib-groovy/v4` kept first) + body; emit the export with every Global Constraints value; fail when: a key in the definition is unknown, `discoveryInterval` is outside the allowed set, an assembled script exceeds 49135 characters, any text field other than the scripts exceeds 4096 characters.
 - [ ] **Step 3: Build and lint.**
-  Run: `python build/build.py && python ../logicmonitor-modules-skill/skill/scripts/lm_lint_module.py dist`
+  Run: `python build/build.py && python ../logicmonitor-modules-skill/skill/scripts/lm_lint_module.py --allow-delete-inactive F5_BigIP_Configurations dist`
   Expected: build exits 0; lint has no `ERROR`, and only the configsource "shared checks only" `WARN`.
 - [ ] **Step 4: Commit** (`feat: build an importable F5_BigIP_Configurations ConfigSource`).
 
@@ -119,6 +135,7 @@ echo "@@END"
   - `partitions/bad name/bigip.conf` -> no line, its path on stderr;
   - unknown name in the property -> named on stderr, exit 0;
   - only unknown names -> exit 2, nothing printed;
+  - seam answers with `@@END` but without `bigip.conf` or without `bigip_base.conf` at the top level -> exit 2 naming the missing file, nothing printed;
   - seam returns exit 3 (no `/config`) -> exit 2, stderr says not a BIG-IP tenant;
   - seam returns tmsh's `Syntax Error: "cd" unknown property` with exit 0 and no `@@END` -> exit 2, stderr contains `Advanced Shell`, nothing printed;
   - seam throws (auth failure) -> exit 2, nothing printed.
@@ -166,7 +183,7 @@ echo "@@END"
 ### Task 6: Docs and handover
 
 **Files:**
-- Create: `CLAUDE.md` (what the repo is, private/customer rule, commands, rules that bite: wildvalue scheme frozen, JSch by name, stdout bytes unchanged, fail = exit 2 + nothing printed), `README.md` (what it collects, setup: Advanced Shell user, `ssh.user`/`ssh.pass`, `F5` category, `f5.configsource.files` examples, sensitive files, deleting a deselected file's instance), `docs/verification.md` (the one verification record: local checks done; portal import and live tenant pending)
+- Create: `CLAUDE.md` (what the repo is, private/customer rule, commands, rules that bite: wildvalue scheme frozen, JSch by name, stdout bytes unchanged, fail = exit 2 + nothing printed), `README.md` (what it collects, a **3 MiB per-file limit** section of its own -- a file over it is not collected and raises the retrieval alert --, setup: Advanced Shell user, `ssh.user`/`ssh.pass`, `F5` category, `f5.configsource.files` examples, sensitive files, removing a file deletes its instance and history at the next discovery), `docs/verification.md` (the one verification record: local checks done; portal import and live tenant pending)
 - Modify: `..\CLAUDE.md` (workspace folder list: `F5-BigIP-LogicModule\` private, customer work; scrub-rule exception list)
 
 - [ ] **Step 1: Write the three files and the workspace entries.**

@@ -82,8 +82,15 @@ inject a shell command.
 
 **Failure handling.**
 - Discovery: any SSH or command failure -> stderr, exit non-zero, so existing instances stay.
-  `deleteInactiveInstances: false`; instances are kept, not auto-deleted (a file that disappears
-  is itself worth seeing).
+  Only a successful discovery changes the instance list.
+- **A file removed from `f5.configsource.files` stops being collected** (user, 2026-12-02): discovery
+  stops listing it and `deleteInactiveInstances: true` deletes its instance, with its config
+  history, at that discovery (hourly, or at once with Run Active Discovery). Re-adding the file
+  starts a new instance. Guard: every BIG-IP has `/config/bigip.conf` and
+  `/config/bigip_base.conf`, so a discovery that cannot see either exits non-zero instead of
+  answering -- the two main files are never deleted by a glitch. The skill's lint errors on
+  `deleteInactiveInstances: true`; it gains a narrow, named opt-out (`--allow-delete-inactive
+  <module>`) with a mutation test, used for this module only.
 - Collection: SSH failure, non-zero exit from `cat`, or empty output -> stderr, exit non-zero, so
   the retrieval check alerts and no config is stored. Output is printed only on success.
 
@@ -101,6 +108,8 @@ inject a shell command.
   An rSeries F5OS-A host that also carries it would fail retrieval (no `/config` tmsh files).
 - **Volatile lines** in the files -- unknown until a real file pair is collected twice.
 - **3 MiB per config** -- a very large `bigip.conf` (many APM policies or iRules) could exceed it.
+  A file over the limit fails collection with a message naming its size. The customer README
+  calls the limit out explicitly (user, 2026-12-02).
 - The JSON shape is copied from the community module, which is a portal export; the import of
   the rebuilt module is still to be proven in the lab portal.
 
