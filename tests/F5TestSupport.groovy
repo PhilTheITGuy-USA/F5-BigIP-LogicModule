@@ -34,7 +34,8 @@ class F5TestSupport {
         def binding = new Binding()
         binding.setVariable('hostProps', new Props(props))
         def outStream = new PrintStream(outBytes, true, 'UTF-8')
-        binding.setVariable('out', new PrintWriter(new OutputStreamWriter(outStream, 'UTF-8'), true))
+        def writer = new PrintWriter(new OutputStreamWriter(outStream, 'UTF-8'), true)
+        binding.setVariable('out', writer)
         if (exec != null) { binding.setVariable('f5TestExec', exec) }
         def key = script + '|' + wildvalue
         Class type = compiled.computeIfAbsent(key) {
@@ -49,6 +50,7 @@ class F5TestSupport {
         try {
             exit = InvokerHelper.createScript(type, binding).run()
         } finally {
+            writer.flush()    // print() does not auto-flush; the Collector reads all output at exit
             System.setErr(savedErr); System.setOut(savedOut)
         }
         def bytes = outBytes.toByteArray()

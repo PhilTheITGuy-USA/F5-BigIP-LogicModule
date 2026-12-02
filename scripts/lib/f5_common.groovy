@@ -180,3 +180,6 @@ def f5ParseDiscovery = { String output ->
     }
     [present: present, files: files.unique().sort()]
 }
+
+// The collection command: the file, unchanged. Read only.
+def f5CollectCommand = { String relPath -> 'cat -- ' + f5Quote(F5_CONFIG_DIR + '/' + relPath) }

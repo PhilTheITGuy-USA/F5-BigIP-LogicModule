@@ -77,9 +77,9 @@ note('ad: a partition name outside [A-Za-z0-9._-] is skipped and named on stderr
     !r.text.contains('bad name') && r.err.contains('partitions/bad name/bigip.conf'), r.err)
 
 r = ad(['f5.configsource.files': 'all'])
-note('ad: all adds bigip_user.conf and BigDB.dat; startup (absent) is not listed',
+note('ad: all adds bigip_user.conf, BigDB.dat and user_alert.conf; startup (absent) is not listed',
     r.exit == 0 && wvs(r) == ['BigDB.dat', 'bigip.conf', 'bigip_base.conf', 'bigip_user.conf',
-                               'partitions.Tenant_A.bigip.conf', 'partitions.Tenant_B.bigip_base.conf'], "${wvs(r)}\n${r.err}")
+                               'partitions.Tenant_A.bigip.conf', 'partitions.Tenant_B.bigip_base.conf', 'user_alert.conf'], "${wvs(r)}\n${r.err}")
 
 r = ad(['f5.configsource.files': 'bigip_user.conf'])
 note('ad: bigip_user.conf alone lists only it, no partition copies', r.exit == 0 && wvs(r) == ['bigip_user.conf'], "${wvs(r)}\n${r.err}")
@@ -108,5 +108,48 @@ note('ad: a tmsh login shell -> exit 2 naming Advanced Shell, nothing printed',
 r = ad([:], failing)
 note('ad: an SSH failure -> exit 2 with the reason, nothing printed',
     r.exit == 2 && r.text.isEmpty() && r.err.contains('Auth fail'), "exit ${r.exit}\n${r.text}\n${r.err}")
+
+// --- Collection -------------------------------------------------------------------------------
+def COLLECT = 'F5_BigIP_Configurations.collect.groovy'
+def fixture = { String rel -> new File(root, 'tests/fixtures/config/' + rel).bytes }
+def calls = 0
+def counting = { String command -> calls++; shell(command) }
+def collect = { String wildvalue, Closure exec = shell, Map extra = [:] -> t.run(COLLECT, creds + extra, exec, wildvalue) }
+
+r = collect('bigip.conf')
+note('collect: bigip.conf is printed byte for byte, exit 0',
+    r.exit == 0 && Arrays.equals(r.bytes, fixture('bigip.conf')), "exit ${r.exit}, ${r.bytes.length} bytes\n${r.err}")
+r = collect('user_alert.conf')
+note('collect: a file not selected by default still collects when its instance exists; UTF-8, CRLF and no final newline kept',
+    r.exit == 0 && Arrays.equals(r.bytes, fixture('user_alert.conf')), "exit ${r.exit}, ${r.bytes.length} bytes vs ${fixture('user_alert.conf').length}\n${r.err}")
+r = collect('partitions.Tenant_A.bigip.conf')
+note('collect: a partition copy is read from partitions/<name>/',
+    r.exit == 0 && Arrays.equals(r.bytes, fixture('partitions/Tenant_A/bigip.conf')), "exit ${r.exit}\n${r.err}")
+def first = collect('bigip_base.conf').bytes, second = collect('bigip_base.conf').bytes
+note('collect: an unchanged file reads identically twice (no false change)', Arrays.equals(first, second))
+
+calls = 0
+r = collect('bigip.conf;reboot', counting)
+note('collect: a wildvalue that is not an allowed file -> exit 2, nothing run, nothing printed',
+    r.exit == 2 && calls == 0 && r.bytes.length == 0, "exit ${r.exit}, ${calls} calls\n${r.err}")
+r = collect('startup')
+note('collect: a missing file -> exit 2 naming it, nothing printed',
+    r.exit == 2 && r.bytes.length == 0 && r.err.contains('/config/startup'), "exit ${r.exit}\n${r.text}\n${r.err}")
+r = collect('bigip.conf', canned(0, ''))
+note('collect: an empty answer -> exit 2 (empty), nothing printed',
+    r.exit == 2 && r.bytes.length == 0 && r.err.contains('empty'), "exit ${r.exit}\n${r.err}")
+def big = { String command -> [exit: 0, bytes: new byte[3145729], err: ''] }
+r = collect('bigip.conf', big)
+note('collect: over 3 MiB -> exit 2 naming the size and the limit, nothing printed',
+    r.exit == 2 && r.bytes.length == 0 && r.err.contains('3145729') && r.err.contains('3 MiB'), "exit ${r.exit}\n${r.err}")
+def atLimit = { String command -> [exit: 0, bytes: ('x' * 3145728).getBytes('UTF-8'), err: ''] }
+r = collect('bigip.conf', atLimit)
+note('collect: exactly 3 MiB is collected', r.exit == 0 && r.bytes.length == 3145728, "exit ${r.exit}\n${r.err}")
+r = collect('bigip.conf', canned(1, 'Syntax Error: "cat" unknown property\n'))
+note('collect: a tmsh login shell -> exit 2 naming Advanced Shell, nothing printed',
+    r.exit == 2 && r.bytes.length == 0 && r.err.contains('Advanced Shell'), "exit ${r.exit}\n${r.err}")
+r = collect('bigip.conf', failing)
+note('collect: an SSH failure -> exit 2 with the reason, nothing printed',
+    r.exit == 2 && r.bytes.length == 0 && r.err.contains('Auth fail'), "exit ${r.exit}\n${r.err}")
 
 System.exit(t.finish())
