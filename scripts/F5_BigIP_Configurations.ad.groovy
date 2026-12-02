@@ -4,12 +4,12 @@
 // of every file it leaves out (deleteInactiveInstances), which is how a deselected file stops.
 try {
     def selection = f5Selected(f5Prop('f5.configsource.files'))
+    // A misspelt name would read as deselecting that file and delete its history: refuse the
+    // whole list until it is clean.
     if (selection.unknown) {
-        System.err.println('f5.configsource.files: not a known file, ignored: ' + selection.unknown.join(', ') +
-            '. Known: ' + F5_FILES.keySet().join(', ') + ', or all')
-    }
-    if (!selection.files) {
-        System.err.println('f5.configsource.files names no known file; nothing discovered, nothing deleted')
+        System.err.println('f5.configsource.files: not a known file: ' + selection.unknown.join(', ') +
+            ' (names are case-sensitive). Known: ' + F5_FILES.keySet().join(', ') +
+            ', or all. Nothing discovered, nothing deleted until the list is fixed')
         return 2
     }
     def r = f5Exec(f5DiscoveryCommand(selection.files))

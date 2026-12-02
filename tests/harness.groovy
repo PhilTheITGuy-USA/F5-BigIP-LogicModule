@@ -84,9 +84,13 @@ note('ad: all adds bigip_user.conf, BigDB.dat and user_alert.conf; startup (abse
 r = ad(['f5.configsource.files': 'bigip_user.conf'])
 note('ad: bigip_user.conf alone lists only it, no partition copies', r.exit == 0 && wvs(r) == ['bigip_user.conf'], "${wvs(r)}\n${r.err}")
 
-r = ad(['f5.configsource.files': 'bigip.conf,nope'])
-note('ad: an unknown name is named on stderr and the rest still discovered',
-    r.exit == 0 && wvs(r) == ['bigip.conf', 'partitions.Tenant_A.bigip.conf'] && r.err.contains('nope'), "${wvs(r)}\n${r.err}")
+// A misspelt name would otherwise read as deselecting that file and delete its history.
+r = ad(['f5.configsource.files': 'bigip.conf,bigip_base.cnf'])
+note('ad: an unknown name -> exit 2 naming it, nothing printed (a typo must not delete history)',
+    r.exit == 2 && r.text.isEmpty() && r.err.contains('bigip_base.cnf'), "exit ${r.exit}\n${r.text}\n${r.err}")
+r = ad(['f5.configsource.files': 'bigip.conf,BIGIP_BASE.CONF'])
+note('ad: a wrong-case name -> exit 2, nothing printed', r.exit == 2 && r.text.isEmpty() && r.err.contains('BIGIP_BASE.CONF'),
+    "exit ${r.exit}\n${r.text}\n${r.err}")
 
 r = ad(['f5.configsource.files': 'nope'])
 note('ad: only unknown names -> exit 2, nothing printed', r.exit == 2 && r.text.isEmpty() && r.err.contains('nope'), "exit ${r.exit}\n${r.text}\n${r.err}")

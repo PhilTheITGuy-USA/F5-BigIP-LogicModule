@@ -60,8 +60,10 @@ Set the property **`f5.configsource.files`** on a device or a device group:
 | `bigip_base.conf,bigip.conf,bigip_script.conf` | those three (and the partition copies of the first two) |
 | `all` | all 12 files that exist on the device |
 
-Names are comma-separated and must be spelled exactly as above (case matters). An unknown name is
-ignored and reported in the discovery output.
+Names are comma-separated and must be spelled exactly as above (case matters). **If any name is
+not one of the 12, discovery stops and changes nothing** -- otherwise a misspelt name would count
+as removing that file and delete its history. Until the list is fixed, new files and partitions
+are not picked up; the reason shows in the module's *Test Active Discovery* output.
 
 **Removing a file from the list stops its collection:** at the next Active Discovery (hourly, or
 straight away with *Run Active Discovery* on the device) the file's instance is deleted, **together

@@ -51,7 +51,9 @@ stay LM's standard `ssh.user`/`ssh.pass`; `ssh.port` optional (default 22).
 **Choosing the files.** A resource (or group) property, `f5.configsource.files`: a
 comma-separated list of names from the 12 below, or `all`. Unset means
 `bigip_base.conf,bigip.conf`. Discovery offers only selected files that exist on the device;
-an unknown name in the list is ignored and reported on stderr.
+an unknown name in the list stops discovery (exit non-zero, nothing added or deleted) -- a
+misspelt name must not read as deselecting a file and delete its history (final review,
+2026-12-02; it was "ignored and reported" before deletion on deselect was chosen).
 
 | File | What it holds |
 |---|---|
