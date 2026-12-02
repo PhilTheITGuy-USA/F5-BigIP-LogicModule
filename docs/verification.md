@@ -5,7 +5,7 @@ disproves) something; nowhere else claims verification.
 
 | What | Local checks | Lab portal import | Live BIG-IP tenant |
 |---|---|---|---|
-| Export imports as a ConfigSource | lint: 0 errors (3 expected WARNs) | 2026-12-02: refused, "\"-\" is only supported for ConfigSource display name when it is the last char" (`F5 BIG-IP Configurations`); renamed `F5 BigIP Configurations`, lint now errors on it; re-import pending | -- |
+| Export imports as a ConfigSource | lint: 0 errors (3 expected WARNs) | 2026-12-02: refused, "\"-\" is only supported for ConfigSource display name when it is the last char" (`F5 BIG-IP Configurations`); renamed `F5 BigIP Configurations`, lint now errors on it; 2026-12-02: refused again, "Wild value as unique identifier not supported", code 1001; `useWildValueAsUniqueIdentifier` now false, lint errors on true; re-import pending | -- |
 | Import keeps every field (export again, diff against `dist/`) | -- | pending | -- |
 | `deleteInactiveInstances: true` + `autoDeleteInstances: false` land as Automatically Delete Instances ON, Delete Immediately | lint 2026-12-02 (errors on `true`) | pending (check the AD settings in the UI) | -- |
 | Discovery: selection, partitions, guard files, failures | harness 2026-12-02 | -- | pending |

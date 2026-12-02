@@ -87,7 +87,9 @@ def export(defn: dict, ad: str, collect: str) -> dict:
         "collectionMethod": "script",
         "collectionInterval": defn["collectionInterval"],
         "multiInstance": True,
-        "useWildValueAsUniqueIdentifier": True,
+        # A ConfigSource refuses true on import: "Wild value as unique identifier not
+        # supported", code 1001 [portal, 2026-12-02].
+        "useWildValueAsUniqueIdentifier": False,
         "fileFormat": "arbitrary",
         "activeDiscovery": {
             # A deselected file's instance goes at the next successful discovery (user,

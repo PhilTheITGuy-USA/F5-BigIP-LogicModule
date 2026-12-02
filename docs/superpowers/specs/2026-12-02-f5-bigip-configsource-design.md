@@ -25,7 +25,7 @@ Defects it has, all fixed here:
 2. `deleteInactiveInstances: true` deletes instances and their config history as soon as one
    discovery run leaves them out.
 3. Only `/config/*` is read; partition configs (`/config/partitions/<name>/bigip.conf`) are missed.
-4. `useWildValueAsUniqueIdentifier: false`; no Groovy 4 pin; `finally` can throw on a session
+4. No Groovy 4 pin; `finally` can throw on a session
    that never opened.
 
 ## Approaches
@@ -77,7 +77,9 @@ using only `/Common` gets nothing extra.
 
 **Instance identity.** Wildvalue = the path under `/config` with `/` replaced by `.`:
 `bigip.conf`, `partitions.<name>.bigip.conf`. Unambiguous (no top-level file starts with
-`partitions.`), stable, and reversible to the path. `useWildValueAsUniqueIdentifier: true`.
+`partitions.`), stable, and reversible to the path. `useWildValueAsUniqueIdentifier: false`: a ConfigSource
+refuses true on import ("Wild value as unique identifier not supported", code 1001, portal
+2026-12-02).
 Collection rebuilds the path from the wildvalue and refuses (exit non-zero) any wildvalue that is
 not an allowed name or `partitions.<[A-Za-z0-9._-]+>.<allowed name>`, so the wildvalue can never
 inject a shell command.
