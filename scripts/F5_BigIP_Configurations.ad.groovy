@@ -20,7 +20,10 @@ try {
     }
     def found = f5ParseDiscovery(text)
     // Every BIG-IP has both; without either, the answer cannot be trusted to delete anything.
-    def missing = F5_DEFAULT_FILES.findAll { !found.present.contains(it) }
+    // A selected one must also be in the list: the two are tested a moment apart, and a save in
+    // between must not read as the file being gone.
+    def missing = F5_DEFAULT_FILES.findAll { !found.present.contains(it) ||
+        (selection.files.contains(it) && !found.files.contains(it)) }
     if (missing) {
         System.err.println(missing.collect { F5_CONFIG_DIR + '/' + it }.join(' and ') +
             ' not found: every BIG-IP has it, so this answer is not trusted; nothing discovered, nothing deleted')

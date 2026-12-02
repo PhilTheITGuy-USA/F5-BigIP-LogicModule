@@ -84,6 +84,12 @@ note('ad: all adds bigip_user.conf, BigDB.dat and user_alert.conf; startup (abse
 r = ad(['f5.configsource.files': 'bigip_user.conf'])
 note('ad: bigip_user.conf alone lists only it, no partition copies', r.exit == 0 && wvs(r) == ['bigip_user.conf'], "${wvs(r)}\n${r.err}")
 
+// The always-there files are tested twice (@@PRESENT, then @@FILE); a save between the two must
+// not read as bigip.conf being gone.
+r = ad([:], canned(0, '@@PRESENT bigip_base.conf\n@@PRESENT bigip.conf\n@@FILE bigip_base.conf\n@@END\n'))
+note('ad: a selected bigip.conf seen as present but not listed -> exit 2, nothing printed',
+    r.exit == 2 && r.text.isEmpty() && r.err.contains('/config/bigip.conf'), "exit ${r.exit}\n${r.text}\n${r.err}")
+
 // A misspelt name would otherwise read as deselecting that file and delete its history.
 r = ad(['f5.configsource.files': 'bigip.conf,bigip_base.cnf'])
 note('ad: an unknown name -> exit 2 naming it, nothing printed (a typo must not delete history)',
