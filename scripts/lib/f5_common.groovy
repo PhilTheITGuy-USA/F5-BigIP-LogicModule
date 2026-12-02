@@ -181,5 +181,16 @@ def f5ParseDiscovery = { String output ->
     [present: present, files: files.unique().sort()]
 }
 
-// The collection command: the file, unchanged. Read only.
-def f5CollectCommand = { String relPath -> 'cat -- ' + f5Quote(F5_CONFIG_DIR + '/' + relPath) }
+// The collection command: a marker line, then the file, unchanged. Read only. The marker proves a
+// shell ran the command (tmsh may answer with an error and exit 0), and anything a login script
+// prints comes before it and is dropped.
+F5_MARKER = '@@F5\n'
+// printf is handed the two characters \n, which it turns into the newline of F5_MARKER.
+def f5CollectCommand = { String relPath -> "printf '@@F5\\n'; cat -- " + f5Quote(F5_CONFIG_DIR + '/' + relPath) }
+
+// The file's text from the collection command's output, or null when the marker is missing.
+def f5AfterMarker = { String output ->
+    if (output.startsWith(F5_MARKER)) { return output.substring(F5_MARKER.length()) }
+    def at = output.indexOf('\n' + F5_MARKER)
+    at < 0 ? null : output.substring(at + 1 + F5_MARKER.length())
+}

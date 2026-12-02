@@ -15,5 +15,6 @@ disproves) something; nowhere else claims verification.
 | A final `print()` without newline reaches the Collector (no flush in the script) | -- | pending (Poll Now) | -- |
 | Two unchanged collections are identical (no ignore rules needed) | harness (same bytes twice) | -- | pending |
 | Removing a file from `f5.configsource.files` deletes its instance at the next discovery | -- | -- | pending |
-| tmsh login shell is reported as such | harness + live.sh (stand-in tmsh) | -- | pending (real tmsh text) |
+| tmsh login shell is reported as such (discovery: no `@@END`; collection: no `@@F5` marker, whatever tmsh's exit code) | harness + live.sh (stand-in tmsh, exit 0 and 1) | -- | pending (real tmsh) |
+| Partition copies are never briefly missing during a `tmsh save` (they have no guard) | -- | -- | pending (watch /config/partitions across a save) |
 | Customer files under 3 MiB | -- | -- | pending (size of the largest `bigip.conf`) |

@@ -15,16 +15,24 @@ try {
         System.err.println('could not read ' + path + ' (exit ' + r.exit + '): ' + said.take(300) + hint)
         return 2
     }
-    if (r.bytes.length == 0) {
+    def output = new String(r.bytes, 'UTF-8')
+    def content = f5AfterMarker(output)
+    if (content == null) {
+        System.err.println('could not read ' + path + ': ' + F5_SHELL_HINT +
+            (output.trim() ? '. The shell said: ' + output.trim().take(200) : ''))
+        return 2
+    }
+    def size = content.getBytes('UTF-8').length
+    if (size == 0) {
         System.err.println(path + ' is empty; not stored')
         return 2
     }
-    if (r.bytes.length > F5_MAX_CONFIG_BYTES) {
-        System.err.println(path + ' is ' + r.bytes.length + ' bytes, over the 3 MiB (' + F5_MAX_CONFIG_BYTES +
+    if (size > F5_MAX_CONFIG_BYTES) {
+        System.err.println(path + ' is ' + size + ' bytes, over the 3 MiB (' + F5_MAX_CONFIG_BYTES +
             ' bytes) LogicMonitor stores per configuration; not collected')
         return 2
     }
-    print(new String(r.bytes, 'UTF-8'))
+    print(content)
     return 0
 } catch (Exception e) {
     System.err.println('collection failed: ' + (e.message ?: e.class.name))

@@ -145,19 +145,27 @@ note('collect: a wildvalue that is not an allowed file -> exit 2, nothing run, n
 r = collect('startup')
 note('collect: a missing file -> exit 2 naming it, nothing printed',
     r.exit == 2 && r.bytes.length == 0 && r.err.contains('/config/startup'), "exit ${r.exit}\n${r.text}\n${r.err}")
-r = collect('bigip.conf', canned(0, ''))
-note('collect: an empty answer -> exit 2 (empty), nothing printed',
+// The collection command prints the line @@F5 before the file; the file is what follows it.
+def MARK = '@@F5\n'
+r = collect('bigip.conf', canned(0, MARK))
+note('collect: an empty file -> exit 2 (empty), nothing printed',
     r.exit == 2 && r.bytes.length == 0 && r.err.contains('empty'), "exit ${r.exit}\n${r.err}")
-def big = { String command -> [exit: 0, bytes: new byte[3145729], err: ''] }
+def big = { String command -> [exit: 0, bytes: (MARK + ('x' * 3145729)).getBytes('UTF-8'), err: ''] }
 r = collect('bigip.conf', big)
 note('collect: over 3 MiB -> exit 2 naming the size and the limit, nothing printed',
     r.exit == 2 && r.bytes.length == 0 && r.err.contains('3145729') && r.err.contains('3 MiB'), "exit ${r.exit}\n${r.err}")
-def atLimit = { String command -> [exit: 0, bytes: ('x' * 3145728).getBytes('UTF-8'), err: ''] }
+def atLimit = { String command -> [exit: 0, bytes: (MARK + ('x' * 3145728)).getBytes('UTF-8'), err: ''] }
 r = collect('bigip.conf', atLimit)
-note('collect: exactly 3 MiB is collected', r.exit == 0 && r.bytes.length == 3145728, "exit ${r.exit}\n${r.err}")
+note('collect: exactly 3 MiB (after the marker) is collected', r.exit == 0 && r.bytes.length == 3145728, "exit ${r.exit}\n${r.err}")
 r = collect('bigip.conf', canned(1, 'Syntax Error: "cat" unknown property\n'))
 note('collect: a tmsh login shell -> exit 2 naming Advanced Shell, nothing printed',
     r.exit == 2 && r.bytes.length == 0 && r.err.contains('Advanced Shell'), "exit ${r.exit}\n${r.err}")
+r = collect('bigip.conf', canned(0, 'Syntax Error: "printf" unknown property\n'))
+note('collect: a tmsh login shell that exits 0 -> exit 2 naming Advanced Shell, nothing stored',
+    r.exit == 2 && r.bytes.length == 0 && r.err.contains('Advanced Shell'), "exit ${r.exit}\n${r.text}\n${r.err}")
+r = collect('bigip.conf', canned(0, 'Welcome to bigip-a\n' + MARK + 'ltm pool /Common/p { }\n@@F5\n'))
+note('collect: login-script output before the marker is dropped; a later @@F5 line in the file is kept',
+    r.exit == 0 && r.text == 'ltm pool /Common/p { }\n@@F5\n', "exit ${r.exit}\n[${r.text}]\n${r.err}")
 r = collect('bigip.conf', failing)
 note('collect: an SSH failure -> exit 2 with the reason, nothing printed',
     r.exit == 2 && r.bytes.length == 0 && r.err.contains('Auth fail'), "exit ${r.exit}\n${r.err}")
