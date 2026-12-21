@@ -14,7 +14,7 @@ community `F5_BigIP_Configs` (2020), whose defects are listed in the design.
 - **The one verification record:** `docs/verification.md`
 - Customer-facing docs: `README.md` (the 3 MiB limit is called out on purpose -- user, 2026-12-02)
 
-**Private repo, customer work** (user, 2026-12-02). Customer device names, addresses, portal
+**Customer work, public repo** (user, 2026-12-21; private until then). Scrub before every push. Customer device names, addresses, portal
 names and anything read from their BIG-IPs go only in the gitignored `CLAUDE.local.md` and in
 `..\lab-scrub\scrub.py`'s map. Fixtures use stand-ins (`bigip-a.example.com`, `Tenant_A`,
 `192.0.2.x`).
