@@ -30,7 +30,8 @@ names and anything read from their BIG-IPs go only in the gitignored `CLAUDE.loc
   the preamble's closures), `harness.groovy` (pure functions, then the real remote commands on a
   local shell against `tests/fixtures/config` mounted at `/config`, through the `f5TestExec`
   seam), `live.groovy` + `live.sh` + `live-run.sh` + `sshd/` (real OpenSSH, real JSch, no seam).
-- `dist/` is generated and gitignored.
+- `dist/` is generated, never edited by hand, and **committed** (user, 2026-12-21): rebuild and
+  commit it with every change to `modules/`, `scripts/` or `build/`.
 
 ## Commands
 
